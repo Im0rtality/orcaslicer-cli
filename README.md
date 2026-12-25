@@ -38,7 +38,7 @@ Docker has no time limit, so stop jobs that run too long. Use a new container an
 | `2.5` | Newest stable release, while it is a 2.5 version |
 | `latest` | Newest stable release |
 
-Images support `linux/amd64` and `linux/arm64`. Versions before 2.4.0 cannot be built, because upstream did not publish them for arm64.
+Images support `linux/amd64` and `linux/arm64`. The oldest supported version is 2.5.0. The CLI in 2.4.x cannot render thumbnails, because it requests an OpenGL version that does not exist.
 
 Tags can move to a rebuilt image. For repeatable output, pin the digest.
 
