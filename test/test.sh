@@ -6,9 +6,11 @@ here="$(cd "$(dirname "$0")" && pwd)"
 out="$(mktemp -d)"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-# A caller's uid and no network: the way a CI job or server runs it.
+# The hardened command from the README.
 orca() {
-  docker run --rm --platform "$platform" --network none --user "$(id -u):$(id -g)" \
+  docker run --rm --platform "$platform" --user "$(id -u):$(id -g)" \
+    --network none --read-only --tmpfs /tmp --cap-drop ALL \
+    --security-opt no-new-privileges --memory 4g --pids-limit 256 \
     -v "$here:/in:ro" -v "$out:/out" "$image" "$@"
 }
 

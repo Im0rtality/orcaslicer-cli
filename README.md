@@ -2,27 +2,58 @@
 
 Unofficial Docker image of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) for command-line use. It contains the unmodified upstream AppImage, extracted, and the libraries it needs. It has no GUI, web UI, or API.
 
+## Usage
+
+Put the model and the profiles in `in/`. The results go to `out/`.
+
 ```bash
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/im0rtality/orcaslicer-cli:2.5.4 \
-  --load-settings "machine.json;process.json" --load-filaments filament.json \
-  --slice 0 --outputdir out --export-3mf model.3mf model.stl
+mkdir -p out
+docker run --rm --user "$(id -u):$(id -g)" \
+  --network none --read-only --tmpfs /tmp --cap-drop ALL \
+  --security-opt no-new-privileges --memory 4g --pids-limit 256 \
+  -v "$PWD/in:/in:ro" -v "$PWD/out:/out" \
+  ghcr.io/im0rtality/orcaslicer-cli:2.5.4 \
+  --load-settings "/in/machine.json;/in/process.json" \
+  --load-filaments /in/filament.json \
+  --slice 0 --outputdir /out --export-3mf model.3mf /in/model.stl
 ```
 
-All arguments go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`.
+All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`.
+
+## Untrusted models
+
+A crafted model can exploit a bug in a file parser. Treat the slicer as code that an attacker can control, and keep the restrictions in the command above:
+
+- No network, no capabilities, and a read-only root filesystem. Only `/tmp` and `/out` are writable.
+- The input mount is read-only. Mount only the files that the job needs.
+- Memory and process limits. Large models can need more than 4 GB.
+
+Docker has no time limit, so stop jobs that run too long. Use a new container and a new output directory for each untrusted model, and treat the output as untrusted too.
 
 ## Tags
 
 | Tag | Meaning |
 |---|---|
 | `2.5.4` | One OrcaSlicer release |
-| `2.5` | Newest release of that minor version |
+| `2.5` | Newest stable release, while it is a 2.5 version |
 | `latest` | Newest stable release |
 
-Images support `linux/amd64` and `linux/arm64`. Upstream has published arm64 builds since 2.4.0, so older versions cannot be built. For repeatable output, pin the image digest.
+Images support `linux/amd64` and `linux/arm64`. Versions before 2.4.0 cannot be built, because upstream did not publish them for arm64.
 
-## How updates work
+Tags can move to a rebuilt image. For repeatable output, pin the digest.
 
-A daily workflow looks for a new stable OrcaSlicer release. It verifies the SHA-256 digest of each AppImage, builds both architectures, and slices a test cube on each. It publishes the release tags only if both pass. Pre-releases are not published automatically.
+## Updates
+
+- **New releases:** a daily workflow looks for a new stable OrcaSlicer release. It verifies the SHA-256 digest of each AppImage, builds both architectures, and slices a test cube on each. It publishes the release tags only if both pass.
+- **Ubuntu security updates:** the newest release is rebuilt each month. This does not update libraries inside the OrcaSlicer binary. Only a new OrcaSlicer release does that.
+- **Older releases:** they stay available but are not rebuilt.
+- **Pre-releases:** they are not published automatically.
+
+## Packaging notes
+
+- **Orca needs a display for thumbnails.** Without one, it slices normally and exits 0, but leaves the thumbnails out of the 3MF. The image therefore runs Orca under Xvfb, a virtual display. The G-code is the same either way.
+- **`xvfb-run` must not be PID 1.** It waits for a "ready" signal that Xvfb does not send to PID 1, so the container hangs. The image starts it through `tini`. If you override the entrypoint, keep `tini` or add `docker run --init`.
+- **The working directory must be writable.** Orca writes a log file there and aborts if it cannot. The default is `/tmp`.
 
 ## Build locally
 
@@ -32,12 +63,6 @@ You need Docker and an authenticated `gh`.
 ./build.sh 2.5.4 arm64 orcaslicer-cli:dev
 ./test/test.sh orcaslicer-cli:dev 2.5.4 arm64
 ```
-
-## Packaging notes
-
-- **Orca needs a display for thumbnails.** Without one, it slices normally and exits 0, but leaves the thumbnails out of the 3MF. The image therefore runs Orca under Xvfb, a virtual display. The G-code is the same either way.
-- **`xvfb-run` must not be PID 1.** It waits for a "ready" signal that Xvfb does not send to PID 1, so the container hangs. The image starts it through `tini`. If you override the entrypoint, keep `tini` or add `docker run --init`.
-- **The working directory must be writable.** Orca writes a log file there and aborts if it cannot.
 
 ## Problems
 

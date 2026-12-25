@@ -21,9 +21,10 @@ RUN set -eu; \
 
 FROM ubuntu:24.04
 ARG ORCA_VERSION
+# libglu1-mesa: only 2.4.x links against it.
 # Xvfb: without a display, Orca exits 0 but leaves the thumbnails out of the 3MF.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      libegl1 libgl1 libgstreamer-plugins-base1.0-0 libgtk-3-0t64 \
+      libegl1 libgl1 libglu1-mesa libgstreamer-plugins-base1.0-0 libgtk-3-0t64 \
       libmspack0t64 libopengl0 libsecret-1-0 libsm6 \
       libwebkit2gtk-4.1-0 tini xauth xvfb \
     && rm -rf /var/lib/apt/lists/*
@@ -33,11 +34,11 @@ LABEL org.opencontainers.image.title="orcaslicer-cli" \
       org.opencontainers.image.version="${ORCA_VERSION}" \
       org.opencontainers.image.url="https://github.com/OrcaSlicer/OrcaSlicer/tree/v${ORCA_VERSION}" \
       org.opencontainers.image.licenses="AGPL-3.0"
-# Orca writes config to $HOME and logs to the working directory. Both must be
-# writable for any --user value.
+# Orca writes config to $HOME and logs to the working directory. With both in /tmp,
+# a read-only container needs only one tmpfs.
 ENV HOME=/tmp
-RUN mkdir -m 1777 /work
-WORKDIR /work
+WORKDIR /tmp
 USER ubuntu
 # tini: xvfb-run waits forever for Xvfb when it runs as PID 1.
-ENTRYPOINT ["tini", "--", "xvfb-run", "-a", "/opt/orcaslicer/AppRun"]
+# -g: stop Orca and Xvfb too, not only xvfb-run.
+ENTRYPOINT ["tini", "-g", "--", "xvfb-run", "-a", "/opt/orcaslicer/AppRun"]
