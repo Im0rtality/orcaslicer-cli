@@ -1,0 +1,21 @@
+{
+  "type": "machine",
+  "name": "m",
+  "from": "system",
+  "instantiation": "true",
+  "printer_technology": "FFF",
+  "gcode_flavor": "marlin",
+  "printable_area": [
+    "0x0",
+    "256x0",
+    "256x256",
+    "0x256"
+  ],
+  "printable_height": "256",
+  "nozzle_diameter": [
+    "0.4"
+  ],
+  "layer_change_gcode": "G92 E0",
+  "before_layer_change_gcode": "G92 E0",
+  "printer_settings_id": "m"
+}

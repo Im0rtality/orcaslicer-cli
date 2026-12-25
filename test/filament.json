@@ -1,0 +1,21 @@
+{
+  "type": "filament",
+  "name": "f",
+  "from": "system",
+  "instantiation": "true",
+  "filament_type": [
+    "PLA"
+  ],
+  "filament_diameter": [
+    "1.75"
+  ],
+  "nozzle_temperature": [
+    "210"
+  ],
+  "compatible_printers": [
+    "m"
+  ],
+  "filament_settings_id": [
+    "f"
+  ]
+}

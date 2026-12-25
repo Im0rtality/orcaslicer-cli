@@ -1,0 +1,111 @@
+name: build
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: OrcaSlicer version without the "v" (empty = latest stable). Always rebuilds.
+        default: ""
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      latest: ${{ steps.resolve.outputs.latest }}
+      image: ${{ steps.resolve.outputs.image }}
+      build: ${{ steps.resolve.outputs.build }}
+    steps:
+      # GitHub disables schedules after 60 days without repository activity. Weekly is enough.
+      - name: Keep the schedule enabled
+        if: github.event_name == 'schedule'
+        run: |
+          if [[ "$(date -u +%u)" == 1 ]]; then
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/build.yml/enable"
+          fi
+
+      - name: Compare upstream with published tags
+        id: resolve
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api repos/OrcaSlicer/OrcaSlicer/releases/latest --jq .tag_name)"
+          latest="${latest#v}"
+          version="${REQUESTED:-$latest}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "bad version: $version" >&2; exit 1; }
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            if docker buildx imagetools inspect "${image}:${version}" >/dev/null; then build=false; fi
+          fi
+          {
+            echo "version=${version}"
+            echo "latest=$([[ "$version" == "$latest" ]] && echo true || echo false)"
+            echo "image=${image}"
+            echo "build=${build}"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      TAG: ${{ needs.resolve.outputs.image }}:${{ needs.resolve.outputs.version }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh "$VERSION" ${{ matrix.arch }} "$TAG"
+      - run: ./test/test.sh "$TAG" "$VERSION" ${{ matrix.arch }}
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$TAG"
+
+  publish:
+    needs: [resolve, build]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    env:
+      IMAGE: ${{ needs.resolve.outputs.image }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      LATEST: ${{ needs.resolve.outputs.latest }}
+    steps:
+      - name: Publish the multi-arch tags
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tags=(--tag "${IMAGE}:${VERSION}")
+          if [[ "$LATEST" == true ]]; then
+            tags+=(--tag "${IMAGE}:${VERSION%.*}" --tag "${IMAGE}:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "${IMAGE}:${VERSION}-amd64" "${IMAGE}:${VERSION}-arm64"
