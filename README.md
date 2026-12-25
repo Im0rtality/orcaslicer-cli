@@ -64,6 +64,12 @@ You need Docker, [bats](https://github.com/bats-core/bats-core), and an authenti
 IMAGE=orcaslicer-cli:dev VERSION=2.5.4 ARCH=arm64 bats test/image.bats
 ```
 
+## Changes
+
+Open a pull request. It builds and tests the newest and the oldest supported OrcaSlicer version on both architectures, and publishes nothing. A merge that changes `Dockerfile` or `build.sh` rebuilds and publishes the newest release under its existing tags. The `org.opencontainers.image.revision` label shows the commit that built an image.
+
+To test a branch without a pull request, run the workflow on that branch. Only runs on `main` publish.
+
 ## Problems
 
 Report slicing and CLI problems to [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/issues). Report packaging problems here.
