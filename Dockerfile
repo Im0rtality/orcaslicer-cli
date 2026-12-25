@@ -23,12 +23,13 @@ FROM ubuntu:24.04
 ARG ORCA_VERSION
 # libglu1-mesa: only 2.4.x needs it.
 # Xvfb: without a display, Orca exits 0 but leaves the thumbnails out of the 3MF.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
       libegl1 libgl1 libglu1-mesa libgstreamer-plugins-base1.0-0 libgtk-3-0t64 \
       libmspack0t64 libopengl0 libsecret-1-0 libsm6 \
       libwebkit2gtk-4.1-0 tini xauth xvfb \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=extract /opt/orcaslicer /opt/orcaslicer
+COPY LICENSE /usr/share/licenses/orcaslicer/LICENSE
 LABEL org.opencontainers.image.title="orcaslicer-cli" \
       org.opencontainers.image.description="Unofficial OrcaSlicer image for command-line use. OrcaSlicer source: https://github.com/OrcaSlicer/OrcaSlicer/tree/v${ORCA_VERSION}" \
       org.opencontainers.image.version="${ORCA_VERSION}" \

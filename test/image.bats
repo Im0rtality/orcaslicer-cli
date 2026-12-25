@@ -5,7 +5,7 @@
 orca() {
   docker run --rm --platform "linux/$ARCH" --user "$(id -u):$(id -g)" \
     --network none --read-only --tmpfs /tmp --cap-drop ALL \
-    --security-opt no-new-privileges --memory 4g --pids-limit 256 \
+    --security-opt no-new-privileges --memory 4g --memory-swap 4g --pids-limit 256 \
     -v "$BATS_TEST_DIRNAME:/in:ro" -v "$OUT:/out" "$IMAGE" "$@"
 }
 
@@ -52,4 +52,9 @@ setup_file() {
 @test "3MF contains a thumbnail" {
   case "$VERSION" in 2.4.*) skip "upstream bug in 2.4.x, fixed in 2.5.0" ;; esac
   grep -qaF Metadata/plate_1.png "$OUT/cube.3mf"
+}
+
+@test "includes the AGPL license text" {
+  docker run --rm --platform "linux/$ARCH" --entrypoint grep "$IMAGE" \
+    -q "GNU AFFERO GENERAL PUBLIC LICENSE" /usr/share/licenses/orcaslicer/LICENSE
 }

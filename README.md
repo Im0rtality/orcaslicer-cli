@@ -1,6 +1,6 @@
 # orcaslicer-cli
 
-Unofficial Docker image of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) for command-line use. It contains the unmodified upstream AppImage, extracted, and the libraries it needs. It has no GUI, web UI, or API.
+Unofficial Docker image of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) for command-line use. It contains the unmodified upstream AppImage, extracted, and the libraries it needs. It has no GUI, web UI, or API. This project is not affiliated with or endorsed by the OrcaSlicer project.
 
 ## Usage
 
@@ -26,7 +26,9 @@ docker run --rm \
 
 The G-code is inside `sliced.3mf`. To also get it as a separate file, add `--outputdir` with an existing directory.
 
-All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`.
+The settings files must be complete, with no `inherits` key. The files in [`test/`](test/) are a small working example. OrcaSlicer 2.5 packs its bundled profiles into a binary format, so they cannot be passed as files.
+
+All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The message `XDG_RUNTIME_DIR is invalid` is harmless.
 
 On Linux, add `--user "$(id -u):$(id -g)"` if your user ID is not 1000.
 
@@ -40,7 +42,7 @@ A crafted model can exploit a bug in a file parser. Treat the slicer as code tha
 mkdir -p out
 docker run --rm --user "$(id -u):$(id -g)" \
   --network none --read-only --tmpfs /tmp --cap-drop ALL \
-  --security-opt no-new-privileges --memory 4g --pids-limit 256 \
+  --security-opt no-new-privileges --memory 4g --memory-swap 4g --pids-limit 256 \
   -v "$PWD/in:/in:ro" -v "$PWD/out:/out" \
   ghcr.io/im0rtality/orcaslicer-cli:2.5.4 \
   --load-settings "/in/machine.json;/in/process.json" \
@@ -52,7 +54,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 - The input mount is read-only. Mount only the files that the job needs.
 - Memory and process limits. Large models can need more than 4 GB.
 
-Docker has no time limit, so stop jobs that run too long. Use a new container and a new output directory for each untrusted model, and treat the output as untrusted too.
+Docker limits neither the run time nor the size of `/out`. Stop jobs that run too long, and watch the disk space. Use a new container and a new output directory for each untrusted model, and treat the output as untrusted too.
 
 ## Tags
 
@@ -68,9 +70,9 @@ Tags can move to a rebuilt image. For repeatable output, pin the digest.
 
 ## Updates
 
-- **New releases:** a daily workflow looks for a new stable OrcaSlicer release. It verifies the SHA-256 digest of each AppImage, builds both architectures, and slices a test cube on each. It publishes the release tags only if both pass.
-- **Ubuntu security updates:** the newest release is rebuilt each month. This does not update libraries inside the OrcaSlicer binary. Only a new OrcaSlicer release does that.
-- **Older releases:** they stay available but are not rebuilt.
+- **New releases:** a daily workflow looks for a new stable OrcaSlicer release, builds both architectures, and slices a test cube on each. It publishes the release tags only if both pass. It checks each AppImage against the SHA-256 digest that GitHub lists. This detects a damaged download, but not a malicious upstream release.
+- **Ubuntu security updates:** the newest release is rebuilt when its image is 30 days old. This does not update libraries inside the OrcaSlicer binary. Only a new OrcaSlicer release does that.
+- **Older releases:** only some are published, and they are not rebuilt.
 - **Pre-releases:** they are not published automatically.
 
 ## Packaging notes
@@ -100,4 +102,4 @@ Report slicing and CLI problems to [OrcaSlicer](https://github.com/OrcaSlicer/Or
 
 ## License
 
-AGPL-3.0, the same as OrcaSlicer. The source for each image is the matching [upstream tag](https://github.com/OrcaSlicer/OrcaSlicer/tags).
+AGPL-3.0, the same as OrcaSlicer. The image contains the license text in `/usr/share/licenses/orcaslicer`. The source for each image is the [upstream tag](https://github.com/OrcaSlicer/OrcaSlicer/tags) with the same version, for example [`v2.5.4`](https://github.com/OrcaSlicer/OrcaSlicer/tree/v2.5.4).
