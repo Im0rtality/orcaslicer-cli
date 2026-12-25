@@ -28,4 +28,4 @@ fi
 
 docker buildx build --load --platform "linux/${arch}" --tag "$tag" \
   --build-arg "ORCA_VERSION=${version}" --build-arg "ORCA_SHA256=${digest#sha256:}" \
-  ${labels[@]+"${labels[@]}"} - < "$(dirname "$0")/Dockerfile"
+  ${labels[@]+"${labels[@]}"} "$(dirname "$0")"

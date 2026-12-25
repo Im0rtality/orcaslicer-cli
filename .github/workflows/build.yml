@@ -11,13 +11,13 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: [Dockerfile, build.sh]
+    paths: [Dockerfile, build.sh, LICENSE]
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ github.event_name }}-${{ inputs.version }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -27,7 +27,6 @@ jobs:
   resolve:
     runs-on: ubuntu-24.04
     permissions:
-      actions: write
       contents: read
       packages: read
     outputs:
@@ -37,14 +36,6 @@ jobs:
       versions: ${{ steps.resolve.outputs.versions }}
       build: ${{ steps.resolve.outputs.build }}
     steps:
-      # GitHub disables schedules after 60 days without repository activity. Weekly is enough.
-      - name: Keep the schedule enabled
-        if: github.event_name == 'schedule'
-        run: |
-          if [[ "$(date -u +%u)" == 1 ]]; then
-            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/build.yml/enable"
-          fi
-
       - name: Compare upstream with published tags
         id: resolve
         env:
@@ -60,10 +51,11 @@ jobs:
           # Also check the oldest supported version, so a change cannot break it unnoticed.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then versions="[\"${version}\", \"2.4.0\"]"; fi
           build=true
-          # Rebuild on the 1st of each month to pick up Ubuntu security updates.
-          if [[ "$GITHUB_EVENT_NAME" == schedule && "$(date -u +%d)" != 01 ]]; then
+          # Skip when published less than 30 days ago. Older images need Ubuntu security updates.
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-            if docker buildx imagetools inspect "${image}:${version}" >/dev/null; then build=false; fi
+            created="$(docker buildx imagetools inspect "${image}:${version}" --format '{{json .Image}}' | jq -r '.["linux/amd64"].created // empty' || true)"
+            if [[ -n "$created" && "$(date -d "$created" +%s)" -gt "$(date -d "30 days ago" +%s)" ]]; then build=false; fi
           fi
           {
             echo "version=${version}"
@@ -88,16 +80,18 @@ jobs:
       packages: write
     env:
       VERSION: ${{ matrix.version }}
+      ARCH: ${{ matrix.arch }}
       TAG: ${{ needs.resolve.outputs.image }}:${{ matrix.version }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./build.sh "$VERSION" ${{ matrix.arch }} "$TAG"
+        with:
+          persist-credentials: false
+      - run: ./build.sh "$VERSION" "$ARCH" "$TAG"
       - name: Install bats
         run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
       - run: bats test/image.bats
         env:
           IMAGE: ${{ env.TAG }}
-          ARCH: ${{ matrix.arch }}
       - name: Push
         if: github.ref == 'refs/heads/main'
         run: |
@@ -121,7 +115,7 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           tags=(--tag "${IMAGE}:${VERSION}")
           if [[ "$LATEST" == true ]]; then
-            tags+=(--tag "${IMAGE}:${VERSION%.*}" --tag "${IMAGE}:latest")
+            tags+=(--tag "${IMAGE}:$(cut -d. -f1,2 <<<"$VERSION")" --tag "${IMAGE}:latest")
           fi
           docker buildx imagetools create "${tags[@]}" "${IMAGE}:${VERSION}-amd64" "${IMAGE}:${VERSION}-arm64"
 
