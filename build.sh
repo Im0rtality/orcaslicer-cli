@@ -18,7 +18,12 @@ fi
 
 labels=()
 if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then
-  labels=(--label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}")
+  repo="https://github.com/${GITHUB_REPOSITORY}"
+  labels=(
+    --label "org.opencontainers.image.source=${repo}"
+    --label "org.opencontainers.image.url=${repo}"
+    --label "org.opencontainers.image.revision=${GITHUB_SHA}"
+  )
 fi
 
 docker buildx build --load --platform "linux/${arch}" --tag "$tag" \

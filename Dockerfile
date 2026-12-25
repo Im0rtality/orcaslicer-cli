@@ -29,9 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=extract /opt/orcaslicer /opt/orcaslicer
 LABEL org.opencontainers.image.title="orcaslicer-cli" \
-      org.opencontainers.image.description="Unofficial OrcaSlicer image for command-line use" \
+      org.opencontainers.image.description="Unofficial OrcaSlicer image for command-line use. OrcaSlicer source: https://github.com/OrcaSlicer/OrcaSlicer/tree/v${ORCA_VERSION}" \
       org.opencontainers.image.version="${ORCA_VERSION}" \
-      org.opencontainers.image.url="https://github.com/OrcaSlicer/OrcaSlicer/tree/v${ORCA_VERSION}" \
       org.opencontainers.image.licenses="AGPL-3.0"
 # Orca writes config to $HOME and logs to the working directory. With both in /tmp,
 # a read-only container needs only one tmpfs.
