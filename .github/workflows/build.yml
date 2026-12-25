@@ -90,7 +90,7 @@ jobs:
       VERSION: ${{ matrix.version }}
       TAG: ${{ needs.resolve.outputs.image }}:${{ matrix.version }}-${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./build.sh "$VERSION" ${{ matrix.arch }} "$TAG"
       - name: Install bats
         run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
@@ -124,3 +124,18 @@ jobs:
             tags+=(--tag "${IMAGE}:${VERSION%.*}" --tag "${IMAGE}:latest")
           fi
           docker buildx imagetools create "${tags[@]}" "${IMAGE}:${VERSION}-amd64" "${IMAGE}:${VERSION}-arm64"
+
+  # One fixed name for branch protection. The build job names contain the version.
+  checks:
+    needs: [resolve, build]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require every build to pass
+        env:
+          RESOLVE: ${{ needs.resolve.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "resolve=${RESOLVE} build=${BUILD}"
+          [[ "$RESOLVE" == success && "$BUILD" == success ]]
