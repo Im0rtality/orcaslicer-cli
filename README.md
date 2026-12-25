@@ -7,14 +7,28 @@ Unofficial Docker image of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer
 Slice a project saved from OrcaSlicer. The 3MF already contains the printer, process, and filament settings:
 
 ```bash
-docker run --rm -v "$PWD:/work" -w /work ghcr.io/im0rtality/orcaslicer-cli:2.5.4 --slice 0 --export-3mf sliced.3mf project.3mf
+docker run --rm \
+  -v "$PWD:/work" -w /work \
+  ghcr.io/im0rtality/orcaslicer-cli:2.5.4 \
+  --slice 0 --export-3mf sliced.3mf project.3mf
+```
+
+Slice an STL. It has no settings, so pass them as files:
+
+```bash
+docker run --rm \
+  -v "$PWD:/work" -w /work \
+  ghcr.io/im0rtality/orcaslicer-cli:2.5.4 \
+  --load-settings "machine.json;process.json" \
+  --load-filaments filament.json \
+  --slice 0 --export-3mf sliced.3mf model.stl
 ```
 
 The G-code is inside `sliced.3mf`. To also get it as a separate file, add `--outputdir` with an existing directory.
 
-An STL has no settings, so also pass `--load-settings "machine.json;process.json" --load-filaments filament.json`.
+All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`.
 
-All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`. On Linux, add `--user "$(id -u):$(id -g)"` if your user ID is not 1000.
+On Linux, add `--user "$(id -u):$(id -g)"` if your user ID is not 1000.
 
 For models from other people, use the command in the next section.
 
