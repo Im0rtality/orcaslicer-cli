@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Skip fresh releases, so a compromised one has time to be caught.
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: ci

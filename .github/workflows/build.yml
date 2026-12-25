@@ -9,12 +9,16 @@ on:
         description: OrcaSlicer version without the "v" (empty = latest stable). Always rebuilds.
         default: ""
   pull_request:
+  push:
+    branches: [main]
+    paths: [Dockerfile, build.sh]
 
 permissions:
   contents: read
 
 concurrency:
   group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GH_TOKEN: ${{ github.token }}
@@ -30,6 +34,7 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       latest: ${{ steps.resolve.outputs.latest }}
       image: ${{ steps.resolve.outputs.image }}
+      versions: ${{ steps.resolve.outputs.versions }}
       build: ${{ steps.resolve.outputs.build }}
     steps:
       # GitHub disables schedules after 60 days without repository activity. Weekly is enough.
@@ -51,6 +56,9 @@ jobs:
           version="${REQUESTED:-$latest}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "bad version: $version" >&2; exit 1; }
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          versions="[\"${version}\"]"
+          # Also check the oldest supported version, so a change cannot break it unnoticed.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then versions="[\"${version}\", \"2.4.0\"]"; fi
           build=true
           # Rebuild on the 1st of each month to pick up Ubuntu security updates.
           if [[ "$GITHUB_EVENT_NAME" == schedule && "$(date -u +%d)" != 01 ]]; then
@@ -61,6 +69,7 @@ jobs:
             echo "version=${version}"
             echo "latest=$([[ "$version" == "$latest" ]] && echo true || echo false)"
             echo "image=${image}"
+            echo "versions=${versions}"
             echo "build=${build}"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -68,20 +77,20 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.runner }}
+        version: ${{ fromJSON(needs.resolve.outputs.versions) }}
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     env:
-      VERSION: ${{ needs.resolve.outputs.version }}
-      TAG: ${{ needs.resolve.outputs.image }}:${{ needs.resolve.outputs.version }}-${{ matrix.arch }}
+      VERSION: ${{ matrix.version }}
+      TAG: ${{ needs.resolve.outputs.image }}:${{ matrix.version }}-${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./build.sh "$VERSION" ${{ matrix.arch }} "$TAG"
       - name: Install bats
         run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
@@ -90,14 +99,14 @@ jobs:
           IMAGE: ${{ env.TAG }}
           ARCH: ${{ matrix.arch }}
       - name: Push
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$TAG"
 
   publish:
     needs: [resolve, build]
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       packages: write
@@ -115,3 +124,18 @@ jobs:
             tags+=(--tag "${IMAGE}:${VERSION%.*}" --tag "${IMAGE}:latest")
           fi
           docker buildx imagetools create "${tags[@]}" "${IMAGE}:${VERSION}-amd64" "${IMAGE}:${VERSION}-arm64"
+
+  # One fixed name for branch protection. The build job names contain the version.
+  checks:
+    needs: [resolve, build]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require every build to pass
+        env:
+          RESOLVE: ${{ needs.resolve.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "resolve=${RESOLVE} build=${BUILD}"
+          [[ "$RESOLVE" == success && "$BUILD" == success ]]
