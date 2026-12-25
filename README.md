@@ -4,7 +4,23 @@ Unofficial Docker image of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer
 
 ## Usage
 
-Put the model and the profiles in `in/`. The results go to `out/`.
+Slice a project saved from OrcaSlicer. The 3MF already contains the printer, process, and filament settings:
+
+```bash
+docker run --rm -v "$PWD:/work" -w /work ghcr.io/im0rtality/orcaslicer-cli:2.5.4 --slice 0 --export-3mf sliced.3mf project.3mf
+```
+
+The G-code is inside `sliced.3mf`. To also get it as a separate file, add `--outputdir` with an existing directory.
+
+An STL has no settings, so also pass `--load-settings "machine.json;process.json" --load-filaments filament.json`.
+
+All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`. On Linux, add `--user "$(id -u):$(id -g)"` if your user ID is not 1000.
+
+For models from other people, use the command in the next section.
+
+## Untrusted models
+
+A crafted model can exploit a bug in a file parser. Treat the slicer as code that an attacker can control, and restrict the container. Put the model and the profiles in `in/`. The results go to `out/`.
 
 ```bash
 mkdir -p out
@@ -15,14 +31,8 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/im0rtality/orcaslicer-cli:2.5.4 \
   --load-settings "/in/machine.json;/in/process.json" \
   --load-filaments /in/filament.json \
-  --slice 0 --outputdir /out --export-3mf model.3mf /in/model.stl
+  --slice 0 --outputdir /out --export-3mf sliced.3mf /in/model.stl
 ```
-
-All arguments after the image name go to OrcaSlicer. Use `--help` to list them. The bundled profiles are in `/opt/orcaslicer/resources/profiles`.
-
-## Untrusted models
-
-A crafted model can exploit a bug in a file parser. Treat the slicer as code that an attacker can control, and keep the restrictions in the command above:
 
 - No network, no capabilities, and a read-only root filesystem. Only `/tmp` and `/out` are writable.
 - The input mount is read-only. Mount only the files that the job needs.
