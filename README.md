@@ -57,11 +57,11 @@ Tags can move to a rebuilt image. For repeatable output, pin the digest.
 
 ## Build locally
 
-You need Docker and an authenticated `gh`.
+You need Docker, [bats](https://github.com/bats-core/bats-core), and an authenticated `gh`.
 
 ```bash
 ./build.sh 2.5.4 arm64 orcaslicer-cli:dev
-./test/test.sh orcaslicer-cli:dev 2.5.4 arm64
+IMAGE=orcaslicer-cli:dev VERSION=2.5.4 ARCH=arm64 bats test/image.bats
 ```
 
 ## Problems

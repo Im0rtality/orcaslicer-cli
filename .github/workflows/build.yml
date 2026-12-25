@@ -83,7 +83,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./build.sh "$VERSION" ${{ matrix.arch }} "$TAG"
-      - run: ./test/test.sh "$TAG" "$VERSION" ${{ matrix.arch }}
+      - name: Install bats
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
+      - run: bats test/image.bats
+        env:
+          IMAGE: ${{ env.TAG }}
+          ARCH: ${{ matrix.arch }}
       - name: Push
         if: github.event_name != 'pull_request'
         run: |
